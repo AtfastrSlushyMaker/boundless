@@ -131,6 +131,23 @@ def test_mac_docker_maps_ollama_loopback_without_changing_explicit_endpoints(mon
     assert gateway.ollama_base_url("http://127.0.0.1:11434") == "http://127.0.0.1:11434"
 
 
+def test_docker_alias_maps_loopback_endpoints_on_any_host(monkeypatch):
+    from app.core.config import settings
+    from app.llm import gateway
+
+    monkeypatch.setattr(gateway.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(settings, "host_mlx_supported", False)
+    monkeypatch.setattr(settings, "host_loopback_alias", "host.docker.internal")
+    assert gateway.ollama_base_url("http://127.0.0.1:11434") == "http://host.docker.internal:11434"
+    assert gateway.host_base_url("http://localhost:8080/v1") == "http://host.docker.internal:8080/v1"
+    assert gateway.host_base_url("http://192.168.1.20:8080/v1") == "http://192.168.1.20:8080/v1"
+    strata = gateway.get_provider("strata", "http://127.0.0.1:8080/v1", "qwen4")
+    assert isinstance(strata, gateway.StrataProvider)
+    assert strata.base_url == "http://host.docker.internal:8080/v1"
+    monkeypatch.setattr(settings, "host_loopback_alias", "")
+    assert gateway.host_base_url("http://127.0.0.1:8080/v1") == "http://127.0.0.1:8080/v1"
+
+
 @pytest.mark.asyncio
 async def test_health_reports_state_and_inherited_summary_offline(client, clean_roles, monkeypatch):
     from app.api import routes

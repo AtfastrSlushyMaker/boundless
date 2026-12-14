@@ -28,16 +28,43 @@ def mlx_base_url(base_url: str | None = None) -> str:
     return urlunsplit((parsed.scheme, gateway.netloc, parsed.path, parsed.query, parsed.fragment))
 
 
-def ollama_base_url(base_url: str) -> str:
-    """Reach a Mac-hosted Ollama from the Docker API without changing native URLs."""
-    if platform.system() != "Linux" or not settings.host_mlx_supported:
+def host_base_url(base_url: str, default_port: int | None = None) -> str:
+    """Point a loopback endpoint at the Docker host when HOST_LOOPBACK_ALIAS is set (any OS)."""
+    alias = settings.host_loopback_alias.strip()
+    if not alias:
         return base_url
+    parsed = urlsplit(base_url)
+    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        return base_url
+    port = parsed.port or default_port
+    return urlunsplit((parsed.scheme, f"{alias}:{port}" if port else alias,
+                       parsed.path, parsed.query, parsed.fragment))
+
+
+def ollama_base_url(base_url: str) -> str:
+    """Reach a host Ollama from the Docker API without changing native URLs."""
+    if platform.system() != "Linux" or not settings.host_mlx_supported:
+        return host_base_url(base_url, 11434)
     parsed = urlsplit(base_url)
     if parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
         return base_url
     gateway = urlsplit(settings.mlx_host_base_url)
     return urlunsplit((parsed.scheme, f"{gateway.hostname}:{parsed.port or 11434}",
                        parsed.path, parsed.query, parsed.fragment))
+
+
+STRATA_DEFAULT_BASE_URL = "http://127.0.0.1:8080/v1"
+
+
+class StrataProvider(OpenAICompatibleProvider):
+    """Strata's local server speaks the OpenAI chat API (default http://127.0.0.1:8080/v1)."""
+
+    async def health(self) -> dict:
+        status = await super().health()
+        status["provider"] = "strata"
+        if status["status"] == "offline":
+            status["detail"] = f"Strata is not answering at {self.base_url}. Start Strata's server, then check again."
+        return status
 
 
 class MLXProvider(OpenAICompatibleProvider):
@@ -131,7 +158,9 @@ def get_provider(provider: str | None = None, base_url: str | None = None, model
         return MLXProvider(base_url=mlx_base_url(base_url or settings.llm_base_url), model=model or settings.llm_model)
     if kind == "deepseek":
         return DeepSeekProvider(model=model or "deepseek-flash")
-    return OpenAICompatibleProvider(base_url=base_url or settings.llm_base_url, model=model or settings.llm_model)
+    if kind == "strata":
+        return StrataProvider(base_url=host_base_url(base_url or STRATA_DEFAULT_BASE_URL), model=model or settings.llm_model)
+    return OpenAICompatibleProvider(base_url=host_base_url(base_url or settings.llm_base_url), model=model or settings.llm_model)
 
 
 def provider_name() -> str:

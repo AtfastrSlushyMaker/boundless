@@ -15,6 +15,7 @@ x-api-environment: &api-environment
   HOST_MLX_SUPPORTED: ${HOST_MLX_SUPPORTED:-false}
   MLX_HOST_BASE_URL: ${MLX_HOST_BASE_URL:-http://host.docker.internal:8088/v1}
   MLX_LAUNCHER_BASE_URL: ${COMPOSE_MLX_LAUNCHER_BASE_URL:-http://host.docker.internal:8091}
+  HOST_LOOPBACK_ALIAS: ${HOST_LOOPBACK_ALIAS:-host.docker.internal}
   PORTRAIT_STORAGE_DIR: /app/data/portraits
 
 services:

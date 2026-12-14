@@ -36,7 +36,7 @@ function isLoopbackEndpoint(endpoint: string): boolean {
 }
 
 function supportsCreativity(provider: ModelSettings["provider"], model: string): boolean {
-  return Boolean(model.trim()) && ["mlx", "ollama", "openai-compatible", "deepseek"].includes(provider);
+  return Boolean(model.trim()) && ["mlx", "ollama", "openai-compatible", "deepseek", "strata"].includes(provider);
 }
 
 const contextChoices = [8_192, 16_384, 32_768, 65_536, 131_072, 262_144, 524_288, 1_000_000];
@@ -65,18 +65,19 @@ export function ModelSettingsDialog({ open, onClose }: Props) {
   const setForm = (update: (value: ModelSettings) => ModelSettings) => setDraft(update(form));
   const mlxSupported = capabilities.data?.mlx_supported ?? false;
   const mlxDefaultEndpoint = capabilities.data?.mlx_default_base_url ?? initial.base_url;
+  const usesCompatibleApi = form.provider === "openai-compatible" || form.provider === "strata";
   const isLocalModel = form.provider === "mlx" || form.provider === "ollama" || (
-    form.provider === "openai-compatible" && isLoopbackEndpoint(form.base_url)
+    usesCompatibleApi && isLoopbackEndpoint(form.base_url)
   );
   useEffect(() => {
-    if (!open || form.provider !== "openai-compatible") return;
+    if (!open || !usesCompatibleApi) return;
     const timer = window.setTimeout(() => setCompatibleEndpoint(form.base_url), 450);
     return () => window.clearTimeout(timer);
-  }, [open, form.base_url, form.provider]);
+  }, [open, form.base_url, usesCompatibleApi]);
   const compatibleModels = useQuery({
     queryKey: ["compatible-models", compatibleEndpoint],
     queryFn: () => api.compatibleModels(compatibleEndpoint),
-    enabled: open && form.provider === "openai-compatible" && /^https?:\/\//i.test(compatibleEndpoint),
+    enabled: open && usesCompatibleApi && /^https?:\/\//i.test(compatibleEndpoint),
     retry: false,
     staleTime: 30_000,
   });
@@ -192,13 +193,14 @@ export function ModelSettingsDialog({ open, onClose }: Props) {
               const provider = event.target.value as ModelSettings["provider"];
               setEditModelId(false);
               const saved = query.data?.provider === provider ? query.data : null;
-              const endpoint = saved?.base_url ?? (provider === "mlx" ? mlxDefaultEndpoint : provider === "ollama" ? "http://127.0.0.1:11434" : provider === "deepseek" ? "https://api.deepseek.com" : "http://127.0.0.1:1234/v1");
-              const model = saved?.model ?? (provider === "mlx" ? "lukey03/Qwen3.5-9B-abliterated-MLX-4bit" : provider === "ollama" ? "" : provider === "deepseek" ? "deepseek-flash" : "your-model-id");
+              const endpoint = saved?.base_url ?? (provider === "mlx" ? mlxDefaultEndpoint : provider === "ollama" ? "http://127.0.0.1:11434" : provider === "deepseek" ? "https://api.deepseek.com" : provider === "strata" ? "http://127.0.0.1:8080/v1" : "http://127.0.0.1:1234/v1");
+              const model = saved?.model ?? (provider === "mlx" ? "lukey03/Qwen3.5-9B-abliterated-MLX-4bit" : provider === "ollama" ? "" : provider === "deepseek" ? "deepseek-flash" : provider === "strata" ? "" : "your-model-id");
               setForm((value) => ({ ...value, provider, base_url: endpoint, model }));
             }}>
               <optgroup label="Local runtimes">
                 <option value="mlx" disabled={!mlxSupported}>Apple Silicon · MLX{mlxSupported ? "" : " · unavailable on this device"}</option>
                 <option value="ollama">Ollama</option>
+                <option value="strata">Strata</option>
               </optgroup>
               <optgroup label="API endpoint"><option value="openai-compatible">OpenAI-compatible API</option></optgroup>
               <optgroup label="Cloud provider"><option value="deepseek">DeepSeek</option></optgroup>
@@ -248,7 +250,7 @@ export function ModelSettingsDialog({ open, onClose }: Props) {
             <span className="field-help">{query.data?.api_key_configured ? "A key is saved locally. Leave this blank to keep it, or enter a replacement." : "Enter a key to load the available models and connect."}</span>
             {deepseekModels.isError && <span className="field-help field-help--error">{deepseekModels.error.message}</span>}
             <button type="button" className="text-button model-refresh" disabled={deepseekModels.isFetching || (!deepseekApiKey.trim() && !query.data?.api_key_configured)} onClick={() => void deepseekModels.refetch()}>{deepseekModels.isFetching ? "Loading models…" : "Load available models"}</button>
-          </div> : form.provider === "openai-compatible" && availableCompatibleModels.length > 0 && !editModelId ? <div className="model-field">
+          </div> : usesCompatibleApi && availableCompatibleModels.length > 0 && !editModelId ? <div className="model-field">
             <label>
               <span>Available model</span>
               <select value={form.model} onChange={(event) => {
@@ -267,11 +269,11 @@ export function ModelSettingsDialog({ open, onClose }: Props) {
             <input value={form.model} onChange={(event) => setForm((value) => ({ ...value, model: event.target.value }))} spellCheck={false} required />
             {form.provider === "mlx" && mlxModels.isError && <span className="field-help field-help--error">Could not reach the MLX server.</span>}
             {form.provider === "mlx" && <button type="button" className="text-button model-refresh" disabled={mlxModels.isFetching} onClick={() => void mlxModels.refetch()}>{mlxModels.isFetching ? "Loading model…" : "Load model from endpoint"}</button>}
-            {form.provider === "openai-compatible" && <>
+            {usesCompatibleApi && <>
               <button type="button" className="text-button model-refresh" disabled={compatibleModels.isFetching} onClick={() => void compatibleModels.refetch()}>{compatibleModels.isFetching ? "Loading models…" : "Load models from endpoint"}</button>
               {compatibleModels.isError && <span className="field-help field-help--error">{compatibleModels.error.message}</span>}
             </>}
-            {form.provider === "openai-compatible" && availableCompatibleModels.length > 0 && <button type="button" className="text-button model-refresh" onClick={() => setEditModelId(false)}>Choose from available models</button>}
+            {usesCompatibleApi && availableCompatibleModels.length > 0 && <button type="button" className="text-button model-refresh" onClick={() => setEditModelId(false)}>Choose from available models</button>}
           </label>}
           {form.provider === "mlx" && mlxSupported && mlxUsesDefaultEndpoint && !mlxServerRunning && <div className="model-field">
             <button type="button" className="quiet-button" style={{ justifySelf: "start" }} disabled={startMlx.isPending || !mlxRuntime.data?.launcher_available || !selectedMlxInstalled || mlxRuntime.data?.server_status === "starting"}
@@ -303,7 +305,7 @@ export function ModelSettingsDialog({ open, onClose }: Props) {
             <span className="range-ends"><span>Steady</span><span>Surprising</span></span>
           </label>}
           {form.provider === "mlx" && !mlxSupported && <p className="form-message form-message--error" role="alert">MLX is supported only on Apple Silicon Macs. Choose another runtime for this device.</p>}
-          <p className="form-note">{form.provider === "deepseek" ? <>DeepSeek is hosted. World prompts, enhancement requests, and campaign context are sent to its API. Your key stays in a local secret file and is never added to exports.</> : form.provider === "openai-compatible" && !isLocalModel ? <>This API endpoint is remote. Prompts, enhancements, and campaign context are sent there when you generate.</> : <>Prompts are sent to the local model endpoint shown above.</>}</p>
+          <p className="form-note">{form.provider === "deepseek" ? <>DeepSeek is hosted. World prompts, enhancement requests, and campaign context are sent to its API. Your key stays in a local secret file and is never added to exports.</> : usesCompatibleApi && !isLocalModel ? <>This API endpoint is remote. Prompts, enhancements, and campaign context are sent there when you generate.</> : <>Prompts are sent to the local model endpoint shown above.</>}</p>
           {message && <p className="form-message" role="status">{message}</p>}
           <ModelRolesPanel narratorLabel={query.data ? modelDisplayLabel(query.data.provider, query.data.model) : "Active model"} />
           </div>

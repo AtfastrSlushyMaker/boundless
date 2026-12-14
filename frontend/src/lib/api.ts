@@ -169,7 +169,7 @@ export type RepairFinding = {
 export type RepairReport = { head_turn_index: number; findings: RepairFinding[]; counts: Record<string, number> };
 
 export type ModelSettings = {
-  provider: "mlx" | "openai-compatible" | "ollama" | "deepseek";
+  provider: "mlx" | "openai-compatible" | "ollama" | "deepseek" | "strata";
   model: string;
   base_url: string;
   context_window: number;

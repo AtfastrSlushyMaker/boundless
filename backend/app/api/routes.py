@@ -45,7 +45,7 @@ from app.db.models import (
 )
 from app.db.session import get_session
 from app.llm.base import ModelUnavailable
-from app.llm.gateway import DeepSeekProvider, mlx_base_url, ollama_base_url
+from app.llm.gateway import DeepSeekProvider, host_base_url, mlx_base_url, ollama_base_url
 from app.llm.ollama import OllamaProvider
 from app.llm.openai_compatible import OpenAICompatibleProvider
 from app.llm.router import ROLES, is_hosted, role_profile, route, visual_model
@@ -370,7 +370,7 @@ async def list_ollama_models(base_url: str = Query(default="http://127.0.0.1:114
 async def list_compatible_models(base_url: str = Query(min_length=8, max_length=400)):
     if not base_url.startswith(("http://", "https://")):
         raise HTTPException(422, "Endpoint must begin with http:// or https://.")
-    status = await OpenAICompatibleProvider(base_url=base_url).health()
+    status = await OpenAICompatibleProvider(base_url=host_base_url(base_url)).health()
     if status.get("status") != "connected":
         raise HTTPException(503, status.get("detail", "Could not load models from this endpoint."))
     return {"models": status.get("available_models", [])}
@@ -409,7 +409,7 @@ async def write_model_settings(payload: ModelSettingsUpdate, session: AsyncSessi
     if not profile:
         profile = ModelProfile()
         session.add(profile)
-    profile.name = "DeepSeek" if payload.provider == "deepseek" else "Custom" if payload.provider == "openai-compatible" else payload.provider.title()
+    profile.name = {"deepseek": "DeepSeek", "openai-compatible": "Custom", "strata": "Strata"}.get(payload.provider, payload.provider.title())
     profile.provider = payload.provider
     profile.base_url = mlx_base_url(payload.base_url) if payload.provider == "mlx" else payload.base_url
     profile.model = payload.model.strip()

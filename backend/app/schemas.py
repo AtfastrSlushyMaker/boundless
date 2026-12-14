@@ -141,7 +141,7 @@ class ModelRoleUpdate(BaseModel):
 
     role: Literal["state", "summary", "canon_repair", "mature", "state_fallback"]
     inherit: bool = True
-    provider: Literal["mlx", "openai-compatible", "ollama", "deepseek"] = "mlx"
+    provider: Literal["mlx", "openai-compatible", "ollama", "deepseek", "strata"] = "mlx"
     base_url: str = Field(default="http://127.0.0.1:8088/v1", max_length=400)
     model: str = Field(default="", max_length=240)
     temperature: float = Field(default=0.1, ge=0, le=2)
@@ -170,7 +170,7 @@ class RepairApply(BaseModel):
 
 
 class ModelSettingsUpdate(BaseModel):
-    provider: Literal["mlx", "openai-compatible", "ollama", "deepseek"]
+    provider: Literal["mlx", "openai-compatible", "ollama", "deepseek", "strata"]
     base_url: str = Field(min_length=8, max_length=400)
     model: str = Field(min_length=1, max_length=240)
     context_window: int = Field(default=131_072, ge=2_048, le=1_000_000)

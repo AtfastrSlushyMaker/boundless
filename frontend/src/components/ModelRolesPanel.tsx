@@ -15,12 +15,12 @@ const ROLE_COPY: Record<Exclude<ModelRole, "state_fallback">, { label: string; i
 };
 const DEFAULT_ENDPOINTS: Record<ModelSettings["provider"], string> = {
   mlx: "http://127.0.0.1:8088/v1", ollama: "http://127.0.0.1:11434", "openai-compatible": "http://127.0.0.1:1234/v1",
-  deepseek: "https://api.deepseek.com",
+  deepseek: "https://api.deepseek.com", strata: "http://127.0.0.1:8080/v1",
 };
 
 function hostedProvider(role: Pick<ModelRoleSetting, "provider" | "base_url">): boolean {
   if (role.provider === "deepseek") return true;
-  if (role.provider !== "openai-compatible") return false;
+  if (role.provider !== "openai-compatible" && role.provider !== "strata") return false;
   try {
     const host = new URL(role.base_url).hostname;
     return !(host === "localhost" || host.startsWith("127.") || host.startsWith("192.168.") || host.startsWith("10.") || host === "host.docker.internal");
@@ -139,7 +139,7 @@ export function ModelRolesPanel({ narratorLabel }: { narratorLabel: string }) {
         update(role, { provider, base_url: DEFAULT_ENDPOINTS[provider], model: provider === "deepseek" ? "deepseek-flash" : form[role].model,
           ...(provider === "ollama" && (role === "state" || role === "summary") ? { context_window: 8_192, temperature: 0.1 } : {}) });
       }}>
-        <option value="mlx">Apple Silicon · MLX</option><option value="ollama">Ollama</option>
+        <option value="mlx">Apple Silicon · MLX</option><option value="ollama">Ollama</option><option value="strata">Strata</option>
         <option value="openai-compatible">OpenAI-compatible API</option><option value="deepseek">DeepSeek (hosted)</option>
       </select></label>
     {form[role].provider !== "deepseek" && <label><span>Endpoint</span>

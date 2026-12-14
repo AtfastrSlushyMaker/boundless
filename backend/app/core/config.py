@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     host_mlx_supported: bool = False
     mlx_host_base_url: str = "http://host.docker.internal:8088/v1"
     mlx_launcher_base_url: str = "http://127.0.0.1:8091"
+    # Set inside Docker (e.g. host.docker.internal) so loopback model endpoints typed in
+    # Settings (127.0.0.1, localhost) reach servers on the host on any OS. Empty for native runs.
+    host_loopback_alias: str = ""
     portrait_storage_dir: str = str(ROOT_DIR / "data" / "portraits")
 
     model_config = SettingsConfigDict(
