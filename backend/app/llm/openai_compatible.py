@@ -57,7 +57,8 @@ class OpenAICompatibleProvider:
                 response = await client.post(f"{self.base_url}/chat/completions", json=body)
                 response.raise_for_status()
                 payload = response.json()
-            return str(payload["choices"][0]["message"].get("content", ""))
+            # Reasoning servers may send reasoning_content and a null content; never show either.
+            return str(payload["choices"][0]["message"].get("content") or "")
         except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
             raise ModelUnavailable(f"Model completion failed at {self.base_url}: {exc}") from exc
 

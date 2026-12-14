@@ -257,6 +257,7 @@ export function ModelSettingsDialog({ open, onClose }: Props) {
                 if (event.target.value === "__enter_model_id__") { setEditModelId(true); return; }
                 setForm((value) => ({ ...value, model: event.target.value }));
               }} required>
+                {!form.model && <option value="" disabled>Choose a model</option>}
                 {form.model && !availableCompatibleModels.includes(form.model) && <option value={form.model}>{form.model} · saved selection</option>}
                 {availableCompatibleModels.map((name) => <option value={name} key={name}>{name}</option>)}
                 <option value="__enter_model_id__">Enter a model ID…</option>

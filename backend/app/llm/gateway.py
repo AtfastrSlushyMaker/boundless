@@ -57,7 +57,22 @@ STRATA_DEFAULT_BASE_URL = "http://127.0.0.1:8080/v1"
 
 
 class StrataProvider(OpenAICompatibleProvider):
-    """Strata's local server speaks the OpenAI chat API (default http://127.0.0.1:8080/v1)."""
+    """Strata's local server speaks the OpenAI chat API (default http://127.0.0.1:8080/v1).
+
+    Reasoning models (Qwen4) return reasoning_content beside content. Only content is used,
+    and thinking is turned off so it cannot eat the output budget; a caller can override it.
+    """
+
+    @staticmethod
+    def _options(options: dict) -> dict:
+        return {"chat_template_kwargs": {"enable_thinking": False}, **options}
+
+    async def complete(self, messages: list[dict[str, str]], **options) -> str:
+        return await super().complete(messages, **self._options(options))
+
+    async def stream_chat(self, messages: list[dict[str, str]], **options):
+        async for text in super().stream_chat(messages, **self._options(options)):
+            yield text
 
     async def health(self) -> dict:
         status = await super().health()
