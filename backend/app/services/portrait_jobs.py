@@ -57,7 +57,9 @@ async def enqueue_portrait(session: AsyncSession, campaign: Campaign, character:
         PortraitJob.status.in_(["QUEUED", "GENERATING"])).limit(1))
     if existing:
         return existing
-    positive, negative = portrait_prompt(character, campaign, allow_mature=bool(getattr(profile, "allow_mature", False)))
+    positive, negative = portrait_prompt(
+        character, campaign, allow_mature=bool(getattr(profile, "allow_mature", False)),
+        checkpoint=profile.checkpoint if profile.provider == "comfyui" else "")
     previous_seed = (character.attributes or {}).get("portrait_seed")
     from app.services.image_provider import new_seed
     seed = new_seed() if new_identity_seed else previous_seed if isinstance(previous_seed, int) else stable_seed(character.id)

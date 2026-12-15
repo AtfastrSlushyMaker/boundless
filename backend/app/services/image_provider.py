@@ -69,7 +69,40 @@ def mature_portrait_allowed(character, allow_mature: bool) -> bool:
     return allow_mature and not looks_minor(age_evidence, character) and confirmed_adult(age_evidence, character)
 
 
-def portrait_prompt(character, campaign, *, allow_mature: bool = False) -> tuple[str, str]:
+def checkpoint_family(checkpoint: str) -> str:
+    name = (checkpoint or "").casefold()
+    if "pony" in name:
+        return "pony"
+    if "illustrious" in name or "noob" in name:
+        return "illustrious"
+    return "sdxl"
+
+
+def _short(value, limit: int = 90) -> str:
+    """Keep the first clauses of a description so it fits SDXL's short text window."""
+    text = re.sub(r"\s+", " ", str(value or "")).replace(";", ",").replace("—", ", ").strip(" ,.")
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    return cut[:cut.rfind(",")] if "," in cut else cut.rsplit(" ", 1)[0]
+
+
+def _with_noun(value: str, noun: str) -> str:
+    return value if not value or noun in value.casefold() else f"{value} {noun}"
+
+
+def _subject(visual: dict, attributes: dict, minor: bool) -> str:
+    gender = str(visual.get("gender_presentation") or attributes.get("gender") or "").casefold()
+    if minor:
+        return ""
+    if re.search(r"\b(?:female|woman|feminine)\b", gender):
+        return "adult woman"
+    if re.search(r"\b(?:male|man|masculine)\b", gender):
+        return "adult man"
+    return "adult person" if gender else ""
+
+
+def portrait_prompt(character, campaign, *, allow_mature: bool = False, checkpoint: str = "") -> tuple[str, str]:
     from app.services.visual_identity import looks_minor
 
     attributes = character.attributes or {}
@@ -80,50 +113,72 @@ def portrait_prompt(character, campaign, *, allow_mature: bool = False) -> tuple
     mature = mature_portrait_allowed(character, allow_mature)
     body = visual.get("body") if mature and isinstance(visual.get("body"), str) else ""
     nude = mature and bool(NUDITY_WORDS.search(f"{body} {appearance}"))
-    parts = [character.name, character.role]
-    # Keep the player's appearance details, including adult nudity when mature portraits are enabled.
-    if isinstance(appearance, str) and appearance.strip():
-        parts.append(appearance.strip()[:500])
-    for key in ("species", "apparent_age", "gender_presentation", "build", "height", "skin", "face", "eyes", "hair"):
+    minor = looks_minor({**visual, "appearance": appearance}, character)
+
+    def field(key: str, limit: int = 70) -> str:
         value = visual.get(key) or attributes.get(key)
-        if isinstance(value, str) and value.strip():
-            parts.append(value.strip()[:120])
+        return _short(value, limit) if isinstance(value, str) else ""
+
+    # Who they are comes first: SDXL weighs the start of the prompt most, and only reads ~75 tokens at a time.
+    parts = [_subject(visual, attributes, minor), field("apparent_age", 40), field("species", 40),
+             _with_noun(field("hair"), "hair"), _with_noun(field("eyes", 50), "eyes"), field("face"),
+             field("build", 60), field("height", 40), field("skin", 60)]
     features = visual.get("features")
     if isinstance(features, list):
-        parts.extend(str(feature)[:120] for feature in features[:6] if isinstance(feature, str))
+        parts.extend(_short(feature, 60) for feature in features[:4] if isinstance(feature, str))
+    # Player-written appearance is kept, trimmed to its leading details.
+    if isinstance(appearance, str) and appearance.strip():
+        parts.append(_short(appearance, 220))
     if not nude and isinstance(visual.get("clothing"), str) and visual["clothing"].strip():
-        parts.append(visual["clothing"].strip()[:200])
+        parts.append(_short(visual["clothing"], 120))
     state = str(visual.get("current_state") or "")
     if re.search(r"\b(?:wound|blood|bruis|torn|wet|soaked|dirt|mud|bandage|scar|burn|ash|tired|pale|sweat)", state, re.IGNORECASE):
-        parts.append(state[:160])
-    minor = looks_minor({**visual, "appearance": appearance}, character)
+        parts.append(_short(state, 80))
+    if character.role:
+        parts.append(_short(character.role, 50))
     faction = attributes.get("faction") or attributes.get("faction_name")
     if isinstance(faction, str):
-        parts.append(f"of {faction[:100]}")
-    theme = campaign.theme_profile or {}
-    family = str(theme.get("family", "neutral"))
-    style = ART_STYLES.get(family, "painterly fantasy portrait, natural directional light")
-    accent = str(theme.get("accent_family", ""))[:60]
+        parts.append(f"of {faction[:60]}")
     unique: list[str] = []
     for part in (str(part).strip() for part in parts if part):
         if not mature:
             part = EXPLICIT_WORDS.sub("", part).strip(" ,")
         if part and not any(part.casefold() in kept.casefold() for kept in unique):
             unique = [kept for kept in unique if kept.casefold() not in part.casefold()] + [part]
-    positive = ", ".join(unique)[:1100]
-    framing = "full-length full-body portrait, entire figure from head to toe, feet visible, wide framing, detailed face"
+    identity = ", ".join(unique)[:900]
+
+    theme = campaign.theme_profile or {}
+    family = str(theme.get("family", "neutral"))
+    style = ART_STYLES.get(family, "painterly fantasy portrait, natural directional light")
+    accent = str(theme.get("accent_family", ""))[:60]
+    framing = "full-body portrait, head to toe, feet visible"
     if not mature:
         framing += ", standing pose, shoes visible"
-    mature_detail = f"adult subject, {body.strip()[:300]}, " if body and body.strip() else ""
+    mature_detail = f"adult subject, {_short(body, 200)}, " if body and body.strip() else ""
     if nude:
         mature_detail += "unobscured adult nudity, "
-    positive = f"{style}, {framing}, {mature_detail}stable distinctive features, {positive}{f', {accent} accents' if accent else ''}, simple dark background, no lettering"
+
+    model = checkpoint_family(checkpoint)
+    quality = {"pony": "score_9, score_8_up, score_7_up, ", "illustrious": "masterpiece, best quality, "}.get(model, "")
+    rating = ""
+    if model == "pony":
+        rating = "rating_explicit, " if nude else "rating_questionable, " if mature else "rating_safe, "
+    positive = (f"{quality}{rating}solo, {mature_detail}{identity}, {framing}, {style}"
+                f"{f', {accent} accents' if accent else ''}, simple dark background")
     negative = "text, watermark, frame, blurry face, distorted anatomy, extra limbs, gore, cropped head, cropped feet, close-up, headshot, cut off legs"
+    if model == "pony":
+        negative = "score_4, score_5, score_6, " + negative
+    elif model == "illustrious":
+        negative = "worst quality, low quality, " + negative
     if not mature:
         negative += ", nudity, sexualized pose"
+        if model == "pony":
+            negative += ", rating_explicit, rating_questionable"
     if minor:
         # Hard floor for anyone who may be under 18, whatever the settings say.
         negative += ", revealing clothing, sexual content, adult body, cleavage, lingerie"
+        if model == "pony":
+            negative += ", rating_explicit, rating_questionable"
     return positive[:1600], negative
 
 
@@ -138,6 +193,10 @@ def new_seed() -> int:
 def workflow_for(profile, positive: str, negative: str, seed: int, output_tag: str = "") -> dict:
     workflow = json.loads(WORKFLOW_PATH.read_text(encoding="utf-8"))
     workflow["1"]["inputs"]["ckpt_name"] = profile.checkpoint
+    if checkpoint_family(profile.checkpoint) in {"pony", "illustrious"}:
+        # Pony and Illustrious are trained with CLIP skip 2; without it they follow the prompt poorly.
+        workflow["8"] = {"class_type": "CLIPSetLastLayer", "inputs": {"stop_at_clip_layer": -2, "clip": ["1", 1]}}
+        workflow["2"]["inputs"]["clip"] = workflow["3"]["inputs"]["clip"] = ["8", 0]
     workflow["2"]["inputs"]["text"] = positive
     workflow["3"]["inputs"]["text"] = negative
     workflow["4"]["inputs"].update(width=profile.width, height=profile.height)

@@ -350,3 +350,21 @@ def test_comfyui_loopback_reaches_docker_host(monkeypatch):
     assert ComfyUIImageProvider("http://100.97.107.5:8188").base_url == "http://100.97.107.5:8188"
     monkeypatch.setattr(settings, "host_loopback_alias", "")
     assert ComfyUIImageProvider("http://127.0.0.1:8188").base_url == "http://127.0.0.1:8188"
+
+
+def test_prompt_leads_with_identity_and_suits_the_checkpoint():
+    person = SimpleNamespace(id=uuid4(), name="the woman on the lane", role="former lamplighter", attributes={
+        "gender": "female", "visual_identity": {"apparent_age": "maybe forty", "hair": "shorn close to scalp, gray",
+                                                "eyes": "watchful", "build": "solid"}})
+    positive, negative = portrait_prompt(person, campaign(), checkpoint="ponyDiffusionV6XL.safetensors")
+    assert positive.startswith("score_9, score_8_up, score_7_up, rating_safe, solo, adult woman, maybe forty")
+    assert "shorn close to scalp, gray hair" in positive and "watchful eyes" in positive
+    assert positive.index("watchful eyes") < positive.index("full-body portrait")
+    assert "the woman on the lane" not in positive
+    assert negative.startswith("score_4") and "rating_explicit" in negative
+    plain, _ = portrait_prompt(person, campaign(), checkpoint="juggernautXL.safetensors")
+    assert plain.startswith("solo, adult woman")
+    pony = SimpleNamespace(**{**vars(profile()), "checkpoint": "ponyDiffusionV6XL.safetensors"})
+    workflow = workflow_for(pony, "a", "b", 1)
+    assert workflow["8"]["inputs"]["stop_at_clip_layer"] == -2 and workflow["2"]["inputs"]["clip"] == ["8", 0]
+    assert "8" not in workflow_for(profile(), "a", "b", 1)
