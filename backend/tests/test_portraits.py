@@ -338,3 +338,15 @@ def test_comfy_error_names_the_failing_node():
     message = comfy_error(status)
     assert "CheckpointLoaderSimple" in message and "header too large" in message and "re-download" in message
     assert comfy_error({"messages": []}) == "ComfyUI reported a failed portrait workflow."
+
+
+def test_comfyui_loopback_reaches_docker_host(monkeypatch):
+    from app.core.config import settings
+    from app.services.image_provider import ComfyUIImageProvider
+
+    monkeypatch.setattr(settings, "host_loopback_alias", "host.docker.internal")
+    assert ComfyUIImageProvider("http://127.0.0.1:8188/").base_url == "http://host.docker.internal:8188"
+    assert ComfyUIImageProvider("http://localhost:8188").base_url == "http://host.docker.internal:8188"
+    assert ComfyUIImageProvider("http://100.97.107.5:8188").base_url == "http://100.97.107.5:8188"
+    monkeypatch.setattr(settings, "host_loopback_alias", "")
+    assert ComfyUIImageProvider("http://127.0.0.1:8188").base_url == "http://127.0.0.1:8188"

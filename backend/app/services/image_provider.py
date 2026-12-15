@@ -150,7 +150,10 @@ def workflow_for(profile, positive: str, negative: str, seed: int, output_tag: s
 
 class ComfyUIImageProvider:
     def __init__(self, base_url: str):
-        self.base_url = validate_endpoint(base_url)
+        from app.llm.gateway import host_base_url
+
+        # A ComfyUI typed as 127.0.0.1/localhost runs on the Docker host, like local LLM servers.
+        self.base_url = host_base_url(validate_endpoint(base_url))
 
     async def health_check(self) -> dict:
         async with httpx.AsyncClient(timeout=8.0, follow_redirects=False, trust_env=False) as client:
