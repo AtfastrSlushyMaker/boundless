@@ -56,6 +56,9 @@ async def enable_writer(client):
 def test_explicit_detection_and_writer_prompt():
     assert explicit_score("I kiss her neck and undress her.", "") >= 2
     assert explicit_score("I ask the clerk about the parcel.", "The harbor is quiet.") == 0
+    assert explicit_score("i get her to take off her clothes", "") >= 2
+    assert explicit_score("I take off my clothes", "") >= 2
+    assert explicit_score("I take off my coat and hang it up.", "") == 0
     assert explicit_score("I drive the blade into his gut and twist.", "Blood soaks the floor; his wounds gape.") >= 2
     assert "gore and injuries" in WRITER_RULES and "only between adults" in WRITER_RULES
     assert len(WRITER_RULES.splitlines()) <= 5, "small models follow a short prompt better"

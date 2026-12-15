@@ -21,6 +21,9 @@ EXPLICIT_SCENE = re.compile(
     r"\b(?:sex(?:ual|ually)?|nude|nudity|naked|undress(?:es|ed|ing)?|strip(?:s|ped|ping)? (?:off|naked|down)|topless|"
     r"breasts?|nipples?|cock|dick|penis|pussy|vagina|clit\w*|genitals?|groin|erect(?:ion)?|orgasm\w*|climax(?:es|ed)?|"
     r"moan(?:s|ed|ing)?|thrust(?:s|ed|ing)?|fuck\w*|lust(?:ful)?|aroused|arousal|erotic|sensual|seduc\w*|caress\w*|"
+    r"(?:take|takes|took|taking|pull|pulls|pulled|pulling|get|gets|got|slip|slips|slipped|peel|peels|peeled) "
+    r"(?:off|out of) (?:her|his|their|my|your|the) (?:clothes|clothing|dress|shirt|top|blouse|pants|trousers|skirt|"
+    r"underwear|bra|panties|lingerie)|clothes (?:off|come off)|unclothed|underwear|lingerie|panties|bra|"
     r"make love|making love|made love|bed (?:her|him|them)|intimate|intimacy|foreplay|kiss(?:es|ed|ing)? (?:her|his|their) "
     r"(?:neck|body|breasts?|thighs?)|prostitut\w*|brothel|whore|lap dance|straddl\w*)\b", re.IGNORECASE)
 
